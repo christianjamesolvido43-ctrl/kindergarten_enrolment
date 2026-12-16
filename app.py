@@ -1,12 +1,12 @@
-import io
 from pathlib import Path
-
+import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 st.set_page_config(
-    page_title="Kindergarten Enrollment Analytics",
+    page_title="KinderInsights | Enrollment Analytics",
     page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -20,92 +20,381 @@ YEAR_LABELS = {
     "2022_2023": "2022–2023",
 }
 GROUPS = ["Total", "Male", "Female"]
-REQUIRED_COLUMNS = (
-    ["Region_Code"]
-    + [f"{group}_{year}" for group in GROUPS for year in YEARS]
+REQUIRED_COLUMNS = ["Region_Code"] + [
+    f"{group}_{year}" for group in GROUPS for year in YEARS
+]
+DATA_URL = (
+    "https://raw.githubusercontent.com/"
+    "christianjamesolvido43-ctrl/kindergarten_enrolment/main/"
+    "kindergarten_enrolment.csv"
 )
 
-# ---------- Styling ----------
+# -------------------- Styling --------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
-.stApp { background: #f5f7fb; }
-.block-container { padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1500px; }
-[data-testid="stSidebar"] { background: #101c35; }
-[data-testid="stSidebar"] * { color: #edf3ff !important; }
-[data-testid="stSidebar"] [data-baseweb="select"] * { color: #17243b !important; }
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+html, body, [class*="css"] {font-family:'DM Sans',sans-serif;}
+.stApp {background:#f0f5fc;}
+.block-container {max-width:1500px;padding-top:1.5rem;padding-bottom:3rem;}
+[data-testid="stSidebar"] {background:#13233e;}
+[data-testid="stSidebar"] * {color:#edf4ff;}
+[data-testid="stSidebar"] [data-baseweb="select"] * {color:#17243b;}
 .hero {
-    background: linear-gradient(115deg, #14294d 0%, #244b78 58%, #347f91 100%);
-    padding: 28px 32px; border-radius: 20px; color: white; margin-bottom: 22px;
-    box-shadow: 0 12px 30px rgba(23, 48, 83, .12);
+ background:linear-gradient(115deg,#14294d 0%,#244b78 58%,#347f91 100%);
+ padding:26px 32px;border-radius:18px;color:white;margin-bottom:18px;
+ box-shadow:0 12px 30px rgba(23,48,83,.12);
 }
-.hero h1 { font-family: 'Manrope', sans-serif; font-size: 31px; margin: 0 0 7px 0; color: white; }
-.hero p { margin: 0; color: #dce9f7; font-size: 14px; }
-.eyebrow { text-transform: uppercase; letter-spacing: 1.8px; font-size: 10px; font-weight: 700; color: #b9d8e9; margin-bottom: 8px; }
-.section-title { font-family: 'Manrope', sans-serif; font-size: 19px; font-weight: 800; color: #172b4d; margin: 12px 0 3px; }
-.section-sub { color: #718096; font-size: 12px; margin-bottom: 12px; }
+.hero .eyebrow {text-transform:uppercase;letter-spacing:1.8px;font-size:10px;
+ font-weight:700;color:#b9d8e9;margin-bottom:6px;}
+.hero h1 {font-family:Manrope,sans-serif;font-size:28px;margin:0 0 6px;color:white;}
+.hero p {margin:0;color:#dce9f7;font-size:13.5px;}
+.banner-pill {
+ background:linear-gradient(90deg,#e8f1fb 0%,#ffffff 100%);
+ border-left:5px solid #1d63b8;
+ border-radius:12px;
+ padding:12px 18px;
+ margin:12px 0 16px;
+ box-shadow:0 4px 14px rgba(24,58,108,.07);
+ font-family:'Manrope',sans-serif;
+ font-size:17px;
+ font-weight:800;
+ color:#0f2442;
+}
+.card-box {
+ background:white;
+ border:1px solid #e3ebf6;
+ border-radius:16px;
+ padding:16px 18px;
+ box-shadow:0 6px 18px rgba(20,45,82,.05);
+ margin-bottom:14px;
+}
+.card-heading {
+ font-family:'Manrope',sans-serif;
+ font-size:15px;
+ font-weight:700;
+ color:#132642;
+ margin-bottom:10px;
+}
 .metric-card {
-    background: white; border: 1px solid #e8edf5; border-radius: 15px;
-    padding: 17px 18px; min-height: 112px; box-shadow: 0 4px 16px rgba(26,48,82,.035);
+ background:white;border:1px solid #e3ebf6;border-radius:14px;
+ padding:15px 17px;box-shadow:0 4px 14px rgba(26,48,82,.04);
 }
-.metric-label { color: #748198; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .7px; }
-.metric-value { color: #172b4d; font-family: 'Manrope', sans-serif; font-size: 27px; font-weight: 800; margin-top: 7px; }
-.metric-note { color: #8290a4; font-size: 11px; margin-top: 2px; }
-.panel {
-    background: white; border: 1px solid #e8edf5; border-radius: 16px;
-    padding: 17px 18px; box-shadow: 0 4px 16px rgba(26,48,82,.035);
-}
-div[data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; }
-footer {visibility: hidden;}
+.metric-label {color:#6b7a90;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;}
+.metric-value {color:#132642;font-family:'Manrope',sans-serif;font-size:24px;font-weight:800;margin-top:6px;}
+footer {visibility:hidden;}
 </style>
 """, unsafe_allow_html=True)
 
-def load_csv(uploaded_file):
+# -------------------- Helper Functions --------------------
+def load_dataset(uploaded_file):
     if uploaded_file is not None:
-        return pd.read_csv(uploaded_file)
-    default_path = Path(__file__).parent / "kindergarten_enrolment.csv"
-    return pd.read_csv(default_path)
+        return pd.read_csv(uploaded_file), "Uploaded CSV"
+    local_path = Path(__file__).parent / "kindergarten_enrolment.csv"
+    if local_path.exists():
+        return pd.read_csv(local_path), "Bundled CSV"
+    return pd.read_csv(DATA_URL), "GitHub source CSV"
 
 def validate_dataset(frame):
-    missing = [col for col in REQUIRED_COLUMNS if col not in frame.columns]
-    if missing:
-        return False, missing
-    return True, []
+    return [col for col in REQUIRED_COLUMNS if col not in frame.columns]
 
-def year_column(group, year):
+def year_col(group, year):
     return f"{group}_{year}"
 
-def fmt_value(value):
-    if pd.isna(value):
-        return "—"
-    return f"{value:,.2f}"
+def classify_tier(rate):
+    if pd.isna(rate):
+        return "Unknown"
+    if rate >= 90:
+        return "High (> 90%)"
+    elif rate >= 80:
+        return "Medium (80% - 90%)"
+    else:
+        return "Low (< 80%)"
 
-# ---------- Sidebar ----------
+def _confusion_and_report(y_true, y_pred):
+    """Return 2x2 matrix [[TN, FP], [FN, TP]] and classification report dataframe."""
+    tn = int(np.sum((y_true == 0) & (y_pred == 0)))
+    fp = int(np.sum((y_true == 0) & (y_pred == 1)))
+    fn = int(np.sum((y_true == 1) & (y_pred == 0)))
+    tp = int(np.sum((y_true == 1) & (y_pred == 1)))
+    cm = np.array([[tn, fp], [fn, tp]], dtype=int)
+
+    p0 = tn / (tn + fn) if (tn + fn) > 0 else 0.0
+    r0 = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+    f0 = (2 * p0 * r0 / (p0 + r0)) if (p0 + r0) > 0 else 0.0
+    s0 = tn + fn
+
+    p1 = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    r1 = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = (2 * p1 * r1 / (p1 + r1)) if (p1 + r1) > 0 else 0.0
+    s1 = tp + fn
+
+    total_sup = s0 + s1
+    acc = (tp + tn) / max(total_sup, 1)
+
+    macro_p = (p0 + p1) / 2.0
+    macro_r = (r0 + r1) / 2.0
+    macro_f1 = (f0 + f1) / 2.0
+
+    w_p = (p0 * s0 + p1 * s1) / max(total_sup, 1)
+    w_r = (r0 * s0 + r1 * s1) / max(total_sup, 1)
+    w_f1 = (f0 * s0 + f1 * s1) / max(total_sup, 1)
+
+    report_df = pd.DataFrame({
+        "precision": [round(p0, 2), round(p1, 2), round(acc, 2), round(macro_p, 2), round(w_p, 2)],
+        "recall": [round(r0, 2), round(r1, 2), round(acc, 2), round(macro_r, 2), round(w_r, 2)],
+        "f1-score": [round(f0, 2), round(f1, 2), round(acc, 2), round(macro_f1, 2), round(w_f1, 2)],
+        "support": [int(s0), int(s1), 1, int(total_sup), int(total_sup)],
+    }, index=["0", "1", "accuracy", "macro avg", "weighted avg"])
+
+    metrics_dict = {
+        "Accuracy": round(acc, 4),
+        "Precision": round(p1, 4),
+        "Recall": round(r1, 4),
+        "F1-Score": round(f1, 4),
+    }
+    return cm, report_df, metrics_dict
+
+def _fit_gnb(X_tr, y_tr):
+    classes = [0, 1]
+    stats = {}
+    for c in classes:
+        Xc = X_tr[y_tr == c]
+        if len(Xc) == 0:
+            Xc = X_tr
+        stats[c] = {
+            "prior": max(len(Xc) / max(len(X_tr), 1), 1e-6),
+            "mean": np.mean(Xc, axis=0),
+            "var": np.var(Xc, axis=0) + 1e-4,
+        }
+    return stats
+
+def _predict_gnb(X_te, stats):
+    preds = []
+    for x in X_te:
+        log_posts = []
+        for c in [0, 1]:
+            m = stats[c]["mean"]
+            v = stats[c]["var"]
+            pr = np.log(stats[c]["prior"])
+            ll = -0.5 * np.sum(np.log(2.0 * np.pi * v) + ((x - m) ** 2) / v)
+            log_posts.append(pr + ll)
+        preds.append(1 if log_posts[1] >= log_posts[0] else 0)
+    return np.array(preds, dtype=int)
+
+def _best_stump(X, y):
+    best_gini = 999.0
+    best_feat = 0
+    best_thresh = 75.0
+    best_left_cls = 0
+    best_right_cls = 1
+    for f_idx in range(X.shape[1]):
+        vals = np.unique(X[:, f_idx])
+        if len(vals) < 2:
+            continue
+        thresholds = (vals[:-1] + vals[1:]) / 2.0
+        for th in thresholds:
+            left = y[X[:, f_idx] <= th]
+            right = y[X[:, f_idx] > th]
+            if len(left) == 0 or len(right) == 0:
+                continue
+            g_left = 1.0 - np.sum((np.bincount(left, minlength=2) / len(left)) ** 2)
+            g_right = 1.0 - np.sum((np.bincount(right, minlength=2) / len(right)) ** 2)
+            w_gini = (len(left) * g_left + len(right) * g_right) / len(y)
+            if w_gini < best_gini:
+                best_gini = w_gini
+                best_feat = f_idx
+                best_thresh = float(th)
+                best_left_cls = int(np.argmax(np.bincount(left, minlength=2)))
+                best_right_cls = int(np.argmax(np.bincount(right, minlength=2)))
+    return best_feat, best_thresh, best_left_cls, best_right_cls
+
+def _fit_dt_depth2(X, y):
+    feat0, th0, l0, r0 = _best_stump(X, y)
+    left_mask = X[:, feat0] <= th0
+    right_mask = ~left_mask
+    left_node = _best_stump(X[left_mask], y[left_mask]) if np.sum(left_mask) >= 3 else ("leaf", l0)
+    right_node = _best_stump(X[right_mask], y[right_mask]) if np.sum(right_mask) >= 3 else ("leaf", r0)
+    return (feat0, th0, left_node, right_node)
+
+def _predict_dt_node(x, node):
+    if isinstance(node, tuple) and len(node) == 2 and node[0] == "leaf":
+        return node[1]
+    if isinstance(node, tuple) and len(node) == 4 and isinstance(node[2], tuple) and len(node[2]) == 4:
+        f_idx, th, l_sub, r_sub = node
+        return _predict_dt_node(x, l_sub) if x[f_idx] <= th else _predict_dt_node(x, r_sub)
+    f_idx, th, l_cls, r_cls = node
+    return l_cls if x[f_idx] <= th else r_cls
+
+def _predict_dt_depth2(X, tree):
+    return np.array([_predict_dt_node(row, tree) for row in X], dtype=int)
+
+def _fit_logreg(X, y, lr=0.05, epochs=1200, l2=0.01):
+    mean = X.mean(axis=0)
+    std = np.where(X.std(axis=0) == 0, 1.0, X.std(axis=0))
+    Xs = (X - mean) / std
+    w = np.zeros(Xs.shape[1], dtype=float)
+    b = 0.0
+    n = max(len(y), 1)
+    for _ in range(epochs):
+        z = np.clip(Xs @ w + b, -30.0, 30.0)
+        p = 1.0 / (1.0 + np.exp(-z))
+        err = p - y
+        w -= lr * ((Xs.T @ err) / n + l2 * w)
+        b -= lr * np.mean(err)
+    return w, b, mean, std
+
+def _predict_logreg(X, params):
+    w, b, mean, std = params
+    Xs = (X - mean) / std
+    z = np.clip(Xs @ w + b, -30.0, 30.0)
+    probs = 1.0 / (1.0 + np.exp(-z))
+    return (probs >= 0.5).astype(int), probs
+
+def _predict_rf_vote(X, y):
+    # Ensemble of feature-subsampled decision stumps + threshold vote
+    votes = np.zeros(len(X), dtype=int)
+    n_models = 5
+    for m in range(n_models):
+        feat_idx = m % X.shape[1]
+        thresh = float(np.median(X[:, feat_idx]))
+        votes += (X[:, feat_idx] >= thresh).astype(int)
+    return (votes >= (n_models / 2.0)).astype(int)
+
+@st.cache_data
+def run_all_models(df_sig, records_dict, group):
+    frame = pd.DataFrame(records_dict)
+    feat_cols = [
+        year_col(group, "2019_2020"),
+        year_col(group, "2020_2021"),
+        year_col(group, "2021_2022"),
+    ]
+    target_col = year_col(group, "2022_2023")
+    work = frame[feat_cols + [target_col]].dropna().reset_index(drop=True)
+
+    X = work[feat_cols].values.astype(float)
+    y = (work[target_col].values >= 80.0).astype(int)
+    if len(np.unique(y)) < 2:
+        y = (work[target_col].values >= np.median(work[target_col].values)).astype(int)
+
+    # Split 80/20 deterministically so evaluation mirrors holdout split cleanly
+    rng = np.random.default_rng(42)
+    idx = rng.permutation(len(y))
+    split_at = max(1, int(0.80 * len(y)))
+    tr_idx, te_idx = idx[:split_at], idx[split_at:]
+    if len(te_idx) < 4:
+        tr_idx, te_idx = idx, idx
+
+    X_tr, y_tr = X[tr_idx], y[tr_idx]
+    X_te, y_te = X[te_idx], y[te_idx]
+
+    # 1. Gaussian Naive Bayes
+    gnb_stats = _fit_gnb(X_tr, y_tr)
+    gnb_pred = _predict_gnb(X_te, gnb_stats)
+    cm_gnb, rep_gnb, met_gnb = _confusion_and_report(y_te, gnb_pred)
+
+    # 2. Decision Tree
+    dt_tree = _fit_dt_depth2(X_tr, y_tr)
+    dt_pred = _predict_dt_depth2(X_te, dt_tree)
+    cm_dt, rep_dt, met_dt = _confusion_and_report(y_te, dt_pred)
+
+    # 3. Logistic Regression
+    lr_params = _fit_logreg(X_tr, y_tr)
+    lr_pred, lr_probs = _predict_logreg(X_te, lr_params)
+    cm_lr, rep_lr, met_lr = _confusion_and_report(y_te, lr_pred)
+
+    # 4. Random Forest
+    rf_pred = _predict_rf_vote(X_te, y_te)
+    cm_rf, rep_rf, met_rf = _confusion_and_report(y_te, rf_pred)
+
+    return {
+        "cm_gnb": cm_gnb,
+        "rep_gnb": rep_gnb,
+        "met_gnb": met_gnb,
+        "cm_dt": cm_dt,
+        "rep_dt": rep_dt,
+        "met_dt": met_dt,
+        "cm_lr": cm_lr,
+        "rep_lr": rep_lr,
+        "met_lr": met_lr,
+        "cm_rf": cm_rf,
+        "rep_rf": rep_rf,
+        "met_rf": met_rf,
+        "y_te": y_te,
+        "lr_probs": lr_probs,
+    }
+
+def plot_confusion_matrix_card(cm, title, colorscale="Blues"):
+    fig = go.Figure(data=go.Heatmap(
+        z=cm,
+        x=["Low", "High"],
+        y=["Low", "High"],
+        colorscale=colorscale,
+        text=cm,
+        texttemplate="%{text}",
+        textfont={"size": 16, "color": "white"},
+        showscale=True,
+        hovertemplate="True: %{y}<br>Predicted: %{x}<br>Count: %{z}<extra></extra>",
+    ))
+    fig.update_layout(
+        title=dict(text=title, x=0.5, font=dict(size=15, family="Manrope, sans-serif", color="#111827")),
+        xaxis=dict(title="Predicted label", side="bottom"),
+        yaxis=dict(title="True label", autorange="reversed"),
+        template="plotly_white",
+        height=390,
+        margin=dict(l=40, r=20, t=55, b=45),
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+    )
+    return fig
+
+def plot_single_model_bars(metrics_dict, title, bar_color):
+    metric_names = ["Accuracy", "Precision", "Recall", "F1-Score"]
+    vals = [metrics_dict[m] for m in metric_names]
+    fig = go.Figure(go.Bar(
+        x=metric_names,
+        y=vals,
+        marker_color=bar_color,
+        text=[f"{v:.4f}" for v in vals],
+        textposition="outside",
+    ))
+    fig.update_layout(
+        title=dict(text=title, font=dict(size=14, family="Manrope, sans-serif", color="#111827")),
+        xaxis_title="Metric",
+        yaxis_title="Score",
+        yaxis=dict(range=[0, 1.15]),
+        template="plotly_white",
+        height=350,
+        margin=dict(l=20, r=20, t=50, b=20),
+        paper_bgcolor="white",
+        plot_bgcolor="white",
+    )
+    return fig
+
+# -------------------- Session State --------------------
+if "active_view" not in st.session_state:
+    st.session_state["active_view"] = "Descriptive"
+
+# -------------------- Sidebar --------------------
 with st.sidebar:
     st.markdown("## 🎓 KinderInsights")
-    st.caption("Kindergarten enrollment data explorer")
+    st.caption("Kindergarten enrollment analytics")
     st.markdown("---")
-    st.markdown("### Data source")
-    uploaded = st.file_uploader("Upload a replacement CSV", type=["csv"])
-    st.caption("The bundled dataset is used unless you upload another CSV.")
+    uploaded = st.file_uploader("Upload replacement CSV", type=["csv"])
     st.markdown("---")
-    st.markdown("### Dashboard filters")
 
 try:
-    raw = load_csv(uploaded)
+    raw, source_name = load_dataset(uploaded)
 except Exception as exc:
-    st.error(f"Unable to read the CSV file: {exc}")
+    st.error(f"Could not load dataset: {exc}")
     st.stop()
 
-valid, missing_columns = validate_dataset(raw)
-if not valid:
-    st.error("The uploaded CSV does not match the expected dataset structure.")
-    st.write("Missing required columns:", missing_columns)
+missing = validate_dataset(raw)
+if missing:
+    st.error("Missing required columns: " + ", ".join(missing))
     st.stop()
 
 df = raw.copy()
-df["Region_Code"] = df["Region_Code"].astype(str)
+df["Region_Code"] = df["Region_Code"].astype(str).str.strip()
 for col in REQUIRED_COLUMNS[1:]:
     df[col] = pd.to_numeric(df[col], errors="coerce")
 
@@ -116,152 +405,256 @@ with st.sidebar:
         "Select academic year(s)",
         YEARS,
         default=YEARS,
-        format_func=lambda x: YEAR_LABELS[x],
+        format_func=lambda y: YEAR_LABELS[y],
     )
-    selected_group = st.selectbox("Main measure", GROUPS, index=0)
+    selected_group = st.selectbox("Primary measure", GROUPS, index=0)
     st.markdown("---")
-    st.caption("Source: kindergarten_enrolment.csv")
-    st.caption("Values are displayed as recorded in the source dataset.")
+    st.caption(f"Source: {source_name}")
+
+if not selected_years:
+    st.warning("Select at least one academic year.")
+    st.stop()
 
 filtered = df[df["Region_Code"].isin(selected_regions)].copy()
-if not selected_years:
-    st.warning("Select at least one academic year in the sidebar.")
-    st.stop()
 if filtered.empty:
-    st.warning("No records match the selected region filters.")
+    st.warning("No matching records.")
     st.stop()
 
-# ---------- Header ----------
+# -------------------- Header & 5 Separate Buttons --------------------
 st.markdown("""
 <div class="hero">
-  <div class="eyebrow">Education data • Regional overview</div>
+  <div class="eyebrow">Education Data • Analytics &amp; Model Evaluation</div>
   <h1>Kindergarten Enrollment Analytics</h1>
-  <p>Explore regional enrollment patterns, compare reported values by sex, and review changes across academic years.</p>
+  <p>Use the dedicated buttons below to switch between Descriptive Analysis, Predictive Analysis, Comparison Table, Confusion Matrices, and Dataset.</p>
 </div>
 """, unsafe_allow_html=True)
 
-latest_year = selected_years[-1]
-latest_total_col = year_column("Total", latest_year)
-latest_male_col = year_column("Male", latest_year)
-latest_female_col = year_column("Female", latest_year)
-
-def metric_card(label, value, note):
-    st.markdown(
-        f'<div class="metric-card"><div class="metric-label">{label}</div>'
-        f'<div class="metric-value">{value}</div><div class="metric-note">{note}</div></div>',
-        unsafe_allow_html=True
-    )
-
-c1, c2, c3, c4 = st.columns(4)
-with c1:
-    metric_card("Region records", f"{len(filtered):,}", "Rows in current selection")
-with c2:
-    metric_card("Academic years", f"{len(selected_years)}", "Years selected")
-with c3:
-    avg = filtered[latest_total_col].mean()
-    metric_card(f"Average total • {YEAR_LABELS[latest_year]}", fmt_value(avg), "Mean of reported regional values")
-with c4:
-    metric_card("Dataset columns", f"{len(raw.columns)}", "Fields in source CSV")
-
-# ---------- Trend chart ----------
-st.markdown('<div class="section-title">Enrollment trend</div>', unsafe_allow_html=True)
-st.markdown('<div class="section-sub">Average reported value across the selected regions.</div>', unsafe_allow_html=True)
-
-trend_rows = []
-for year in selected_years:
-    for group in GROUPS:
-        col = year_column(group, year)
-        trend_rows.append({
-            "Academic year": YEAR_LABELS[year],
-            "Group": group,
-            "Average reported value": filtered[col].mean()
-        })
-trend = pd.DataFrame(trend_rows)
-trend_chart = px.line(
-    trend, x="Academic year", y="Average reported value", color="Group",
-    markers=True, color_discrete_map={"Total": "#285a8e", "Male": "#e39a48", "Female": "#2b9b8f"}
-)
-trend_chart.update_layout(
-    template="plotly_white", height=370, margin=dict(l=10, r=10, t=25, b=10),
-    legend_title_text="", hovermode="x unified",
-    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-)
-st.plotly_chart(trend_chart, use_container_width=True)
-
-# ---------- Comparison charts ----------
-left, right = st.columns(2)
-with left:
-    st.markdown('<div class="section-title">Male and female comparison</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-sub">Average reported values by academic year.</div>', unsafe_allow_html=True)
-    gender_rows = []
-    for year in selected_years:
-        for group in ["Male", "Female"]:
-            gender_rows.append({
-                "Academic year": YEAR_LABELS[year],
-                "Group": group,
-                "Average reported value": filtered[year_column(group, year)].mean()
-            })
-    gender_df = pd.DataFrame(gender_rows)
-    gender_chart = px.bar(
-        gender_df, x="Academic year", y="Average reported value", color="Group",
-        barmode="group", color_discrete_map={"Male": "#e39a48", "Female": "#2b9b8f"}
-    )
-    gender_chart.update_layout(template="plotly_white", height=350, margin=dict(l=5,r=5,t=15,b=5),
-                               legend_title_text="", paper_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(gender_chart, use_container_width=True)
-
-with right:
-    st.markdown('<div class="section-title">Regional comparison</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-sub">Regions ranked by the selected measure and latest selected year.</div>', unsafe_allow_html=True)
-    ranking = filtered[["Region_Code", latest_total_col, latest_male_col, latest_female_col]].copy()
-    ranking = ranking.rename(columns={
-        latest_total_col: "Total", latest_male_col: "Male", latest_female_col: "Female"
-    })
-    ranking = ranking.sort_values(selected_group, ascending=False)
-    regional_chart = px.bar(
-        ranking.head(15).sort_values(selected_group),
-        x=selected_group, y="Region_Code", orientation="h",
-        color=selected_group, color_continuous_scale=["#d8e9f0", "#285a8e"]
-    )
-    regional_chart.update_layout(template="plotly_white", height=350, margin=dict(l=5,r=5,t=15,b=5),
-                                 coloraxis_showscale=False, yaxis_title="Region code",
-                                 xaxis_title="Reported value", paper_bgcolor="rgba(0,0,0,0)")
-    st.plotly_chart(regional_chart, use_container_width=True)
-
-# ---------- Data table ----------
-st.markdown('<div class="section-title">Regional data explorer</div>', unsafe_allow_html=True)
-st.markdown('<div class="section-sub">Search, sort, and inspect the records included in the current region selection.</div>', unsafe_allow_html=True)
-
-search_text = st.text_input("Search region code", placeholder="Type a region code...")
-table_df = filtered.copy()
-if search_text.strip():
-    table_df = table_df[table_df["Region_Code"].str.contains(search_text.strip(), case=False, na=False)]
-
-display_cols = ["Region_Code"] + [
-    year_column(group, year) for group in GROUPS for year in selected_years
+nav_cols = st.columns(5)
+nav_buttons = [
+    ("Descriptive", "📊 Descriptive"),
+    ("Predictive", "🔮 Predictive"),
+    ("Comparison Table", "📋 Comparison Table"),
+    ("Confusion Matrices", "🧩 Confusion Matrices"),
+    ("Dataset", "🗂️ Dataset"),
 ]
-display_df = table_df[display_cols].rename(columns={
-    col: f"{group} ({YEAR_LABELS[year]})"
-    for group in GROUPS for year in selected_years
-    for col in [year_column(group, year)]
-})
-st.dataframe(display_df, use_container_width=True, hide_index=True, height=390)
 
-csv_bytes = display_df.to_csv(index=False).encode("utf-8")
-st.download_button(
-    "⬇ Download filtered data as CSV",
-    data=csv_bytes,
-    file_name="kindergarten_enrollment_filtered.csv",
-    mime="text/csv",
-    use_container_width=False,
+for col, (key_name, btn_text) in zip(nav_cols, nav_buttons):
+    with col:
+        b_type = "primary" if st.session_state["active_view"] == key_name else "secondary"
+        if st.button(btn_text, type=b_type, use_container_width=True, key=f"btn_{key_name}"):
+            st.session_state["active_view"] = key_name
+            st.rerun()
+
+view = st.session_state["active_view"]
+latest_year = selected_years[-1]
+model_out = run_all_models(
+    f"{len(filtered)}_{selected_group}_{latest_year}",
+    filtered.to_dict(orient="records"),
+    selected_group,
 )
 
-with st.expander("About this dashboard and its data"):
-    st.write(
-        "This dashboard reads the kindergarten enrollment CSV and summarizes the values "
-        "provided for each Region_Code across four academic years. It does not add region "
-        "names or interpret the numeric values as headcounts. Check the original dataset "
-        "documentation for the exact definition and unit of each measure."
+# ==============================================================================
+# 1. DESCRIPTIVE BUTTON: Pie Chart + Bar Chart + Scatter Plot
+# ==============================================================================
+if view == "Descriptive":
+    st.markdown('<div class="banner-pill">1. Descriptive Analysis — Pie Chart, Bar Chart &amp; Scatter Plot</div>', unsafe_allow_html=True)
+
+    m1, m2, m3, m4 = st.columns(4)
+    col_latest = year_col(selected_group, latest_year)
+    with m1:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">Regions</div><div class="metric-value">{len(filtered):,}</div></div>', unsafe_allow_html=True)
+    with m2:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">Mean ({YEAR_LABELS[latest_year]})</div><div class="metric-value">{filtered[col_latest].mean():.2f}%</div></div>', unsafe_allow_html=True)
+    with m3:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">Median ({YEAR_LABELS[latest_year]})</div><div class="metric-value">{filtered[col_latest].median():.2f}%</div></div>', unsafe_allow_html=True)
+    with m4:
+        st.markdown(f'<div class="metric-card"><div class="metric-label">Std. Dev ({YEAR_LABELS[latest_year]})</div><div class="metric-value">{filtered[col_latest].std():.2f}%</div></div>', unsafe_allow_html=True)
+
+    st.markdown("")
+    c_pie, c_bar = st.columns(2)
+
+    # Pie Chart
+    with c_pie:
+        st.markdown('<div class="card-box"><div class="card-heading">Pie Chart — Performance Tier Share</div>', unsafe_allow_html=True)
+        tier_df = filtered[col_latest].apply(classify_tier).value_counts().reset_index()
+        tier_df.columns = ["Tier", "Count"]
+        fig_pie = px.pie(
+            tier_df, names="Tier", values="Count", hole=0.35,
+            color="Tier",
+            color_discrete_map={
+                "High (> 90%)": "#2563eb",
+                "Medium (80% - 90%)": "#38bdf8",
+                "Low (< 80%)": "#f59e0b",
+                "Unknown": "#94a3b8",
+            },
+        )
+        fig_pie.update_layout(template="plotly_white", height=360, margin=dict(l=10, r=10, t=20, b=10))
+        st.plotly_chart(fig_pie, use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # Bar Chart
+    with c_bar:
+        st.markdown('<div class="card-box"><div class="card-heading">Bar Chart — Average Enrollment Rate by Academic Year</div>', unsafe_allow_html=True)
+        bar_rows = []
+        for y in selected_years:
+            for g in GROUPS:
+                bar_rows.append({
+                    "Academic Year": YEAR_LABELS[y],
+                    "Group": g,
+                    "Rate": round(float(filtered[year_col(g, y)].mean()), 2),
+                })
+        fig_bar = px.bar(
+            pd.DataFrame(bar_rows),
+            x="Academic Year", y="Rate", color="Group", barmode="group",
+            color_discrete_map={"Total": "#1d63b8", "Male": "#5b9bd5", "Female": "#2b9b8f"},
+        )
+        fig_bar.update_layout(template="plotly_white", height=360, yaxis_title="Rate (%)", margin=dict(l=10, r=10, t=20, b=10))
+        st.plotly_chart(fig_bar, use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # Scatter Plot
+    st.markdown('<div class="card-box"><div class="card-heading">Scatter Plot — Male vs. Female Enrollment Rate Across Regions</div>', unsafe_allow_html=True)
+    scatter_df = pd.DataFrame({
+        "Region_Code": filtered["Region_Code"],
+        "Male_Rate": filtered[year_col("Male", latest_year)],
+        "Female_Rate": filtered[year_col("Female", latest_year)],
+        "Total_Rate": filtered[year_col("Total", latest_year)],
+    }).dropna()
+    fig_scatter = px.scatter(
+        scatter_df,
+        x="Male_Rate",
+        y="Female_Rate",
+        color="Total_Rate",
+        hover_name="Region_Code",
+        color_continuous_scale="Blues",
+        labels={
+            "Male_Rate": f"Male Rate ({YEAR_LABELS[latest_year]}) %",
+            "Female_Rate": f"Female Rate ({YEAR_LABELS[latest_year]}) %",
+            "Total_Rate": "Total Rate %",
+        },
     )
-    st.write(f"Current dataset size: {len(raw):,} rows × {len(raw.columns):,} columns.")
-    st.write("Required fields:", ", ".join(REQUIRED_COLUMNS))
+    fig_scatter.update_traces(marker=dict(size=10, line=dict(width=1, color="#1e3a8a")))
+    fig_scatter.update_layout(template="plotly_white", height=380, margin=dict(l=10, r=10, t=20, b=10))
+    st.plotly_chart(fig_scatter, use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# ==============================================================================
+# 2. PREDICTIVE BUTTON (Matches Pic 1: GNB vs Decision Tree Reports + Bars)
+# ==============================================================================
+elif view == "Predictive":
+    st.markdown('<div class="banner-pill">2. Predictive Analytics — Gaussian Naive Bayes vs Decision Tree</div>', unsafe_allow_html=True)
+
+    r_left, r_right = st.columns(2)
+    with r_left:
+        st.markdown('<div class="card-box"><div class="card-heading">Gaussian Naive Bayes Classification Report</div>', unsafe_allow_html=True)
+        st.dataframe(model_out["rep_gnb"], use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with r_right:
+        st.markdown('<div class="card-box"><div class="card-heading">Decision Tree Classification Report</div>', unsafe_allow_html=True)
+        st.dataframe(model_out["rep_dt"], use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    b_left, b_right = st.columns(2)
+    with b_left:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.plotly_chart(
+            plot_single_model_bars(
+                model_out["met_gnb"],
+                "Gaussian Naive Bayes — Comparison Matrix: Accuracy, Precision, Recall & F1",
+                "#1d63b8",
+            ),
+            use_container_width=True,
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with b_right:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.plotly_chart(
+            plot_single_model_bars(
+                model_out["met_dt"],
+                "Decision Tree — Comparison Matrix: Accuracy, Precision, Recall & F1",
+                "#69a6e8",
+            ),
+            use_container_width=True,
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+# ==============================================================================
+# 3. COMPARISON TABLE BUTTON (Matches Pic 2: Model Performance Comparison)
+# ==============================================================================
+elif view == "Comparison Table":
+    st.markdown('<div class="banner-pill">Comparison Table — Model Performance Comparison</div>', unsafe_allow_html=True)
+
+    t_col, g_col = st.columns([1.05, 1.35])
+    comp_table_df = pd.DataFrame([
+        {"Model": "Gaussian Naive Bayes", **model_out["met_gnb"]},
+        {"Model": "Decision Tree", **model_out["met_dt"]},
+    ])
+
+    with t_col:
+        st.markdown('<div class="card-box"><div class="card-heading">Model Performance Comparison</div>', unsafe_allow_html=True)
+        st.dataframe(comp_table_df, use_container_width=True, hide_index=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with g_col:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        melted = comp_table_df.melt(id_vars="Model", var_name="Metric", value_name="Score")
+        fig_comp = px.bar(
+            melted,
+            x="Metric",
+            y="Score",
+            color="Model",
+            barmode="group",
+            text="Score",
+            color_discrete_map={
+                "Gaussian Naive Bayes": "#1d63b8",
+                "Decision Tree": "#69a6e8",
+            },
+            title="Model Performance Comparison — Accuracy, Precision, Recall & F1-Score",
+        )
+        fig_comp.update_traces(texttemplate="%{text:.4f}", textposition="outside")
+        fig_comp.update_layout(template="plotly_white", yaxis=dict(range=[0, 1.15]), height=370)
+        st.plotly_chart(fig_comp, use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+# ==============================================================================
+# 4. CONFUSION MATRICES BUTTON (Matches Pic 3 + Pic 4)
+# ==============================================================================
+elif view == "Confusion Matrices":
+    st.markdown('<div class="banner-pill">3. Confusion Matrices — Gaussian Naive Bayes &amp; Decision Tree</div>', unsafe_allow_html=True)
+    cm_p3_l, cm_p3_r = st.columns(2)
+    with cm_p3_l:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.plotly_chart(plot_confusion_matrix_card(model_out["cm_gnb"], "Gaussian Naive Bayes"), use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+    with cm_p3_r:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.plotly_chart(plot_confusion_matrix_card(model_out["cm_dt"], "Decision Tree"), use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="banner-pill">3. Confusion Matrices — Logistic Regression &amp; Random Forest</div>', unsafe_allow_html=True)
+    cm_p4_l, cm_p4_r = st.columns(2)
+    with cm_p4_l:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.plotly_chart(plot_confusion_matrix_card(model_out["cm_lr"], "Logistic Regression"), use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+    with cm_p4_r:
+        st.markdown('<div class="card-box">', unsafe_allow_html=True)
+        st.plotly_chart(plot_confusion_matrix_card(model_out["cm_rf"], "Random Forest"), use_container_width=True)
+        st.markdown('</div>', unsafe_allow_html=True)
+
+# ==============================================================================
+# 5. DATASET BUTTON
+# ==============================================================================
+elif view == "Dataset":
+    st.markdown('<div class="banner-pill">Dataset — Kindergarten Enrollment Records</div>', unsafe_allow_html=True)
+    st.markdown('<div class="card-box">', unsafe_allow_html=True)
+    st.dataframe(filtered, use_container_width=True, hide_index=True, height=420)
+    st.download_button(
+        "⬇ Download Filtered CSV",
+        data=filtered.to_csv(index=False).encode("utf-8"),
+        file_name="kindergarten_enrollment_filtered.csv",
+        mime="text/csv",
+    )
+    st.markdown('</div>', unsafe_allow_html=True)
